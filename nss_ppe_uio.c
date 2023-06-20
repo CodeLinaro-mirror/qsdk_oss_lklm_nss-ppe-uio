@@ -84,6 +84,38 @@ static int ppe_uio_mmap(struct uio_info *info, struct vm_area_struct *vma)
 	return ret;
 }
 
+static int ppe_uio_misc_irq_control(struct uio_info *info, s32 irq_on)
+{
+	uint32_t data =
+		PPE_UIO_MISC_AXI_RD_ERR_MASK |
+		PPE_UIO_MISC_AXI_WR_ERR_MASK |
+		PPE_UIO_MISC_RX_DESC_FIFO_FULL_MASK |
+		PPE_UIO_MISC_RX_ERR_BUF_SIZE_MASK |
+		PPE_UIO_MISC_TX_SRAM_FULL_MASK |
+		PPE_UIO_MISC_TX_CMPL_BUF_FULL_MASK |
+		PPE_UIO_MISC_DATA_LEN_ERR_MASK |
+		PPE_UIO_MISC_TX_TIMEOUT_MASK;
+
+	if (irq_on == 0) {
+		pr_info("%s, disable MISC IRQ", __func__);
+		ppe_uio_reg_write(PPE_UIO_REG_MISC_INT_MASK, ~data);
+
+	} else if (irq_on == 1) {
+		pr_info("%s, enable MISC IRQ", __func__);
+		ppe_uio_reg_write(PPE_UIO_REG_MISC_INT_MASK, data);
+	}
+
+	return 0;
+}
+
+static irqreturn_t ppe_uio_misc_irq_handler(int irq, struct uio_info *info)
+{
+
+	pr_info("%s, irq: %d.", __func__, irq);
+
+	return IRQ_HANDLED;
+}
+
 static int __init uio_init(struct ppe_dev *pd,  struct ppe_private *dp_priv)
 {
 	int ret;
@@ -93,8 +125,19 @@ static int __init uio_init(struct ppe_dev *pd,  struct ppe_private *dp_priv)
 	ppe_uio_info = &pd->info;
 	atomic_set(&ppe_uio_info->ref, 0);
 	ppe_uio_info->uio_info.version = ppe_uio_version;
-	ppe_uio_info->uio_info.name = pd->info.name;
+	ppe_uio_info->uio_info.name = ppe_uio_info->name;
 	ppe_uio_info->uio_info.irq = UIO_IRQ_CUSTOM;
+
+	if(dp_priv->macid == 1) {
+		//assume 1st line is misc IRQ
+		ppe_uio_info->uio_info.irq = platform_get_irq(ppe_dev->pdev, 0);
+		ppe_uio_info->uio_info.irq_flags = IRQF_SHARED;
+		ppe_uio_info->uio_info.irqcontrol = ppe_uio_misc_irq_control;
+		ppe_uio_info->uio_info.handler = ppe_uio_misc_irq_handler;
+	}
+
+	ppe_uio_info("PPE UIO request irq=%ld\n", ppe_uio_info->uio_info.irq);
+
 
 	ppe_uio_info->uio_info.mem[0].name = "PPE_REG_SPACE";
 	ppe_uio_info->uio_info.mem[0].addr = pd->reg_resource->start;
@@ -517,6 +560,16 @@ int32_t ppe_uio_probe(struct platform_device *pdev)
 	dp_priv->pdev = pdev;
 
 	platform_set_drvdata(pdev, netdev);
+
+	if (of_property_read_u32(np, "qcom,id", &dp_priv->macid)) {
+		ppe_uio_err("Unable to read mac id\n");
+		goto abort;
+	}
+
+	if ((dp_priv->macid < 1) || (dp_priv->macid > PPE_UIO_MAX_PORTS)) {
+		ppe_uio_err("Invalid macid(%d)\n", dp_priv->macid);
+		goto abort;
+	}
 
 	snprintf(ppe_dev->info.name, sizeof(ppe_dev->info.name) - 1,
 		 "%s", uio_device_name);
