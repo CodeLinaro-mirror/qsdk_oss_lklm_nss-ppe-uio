@@ -212,7 +212,7 @@ struct ppe_dev {
 	struct device *dev;
 	struct resource *reg_resource;
 	void __iomem *reg_base;
-	struct ppe_uio_info info;
+	struct ppe_uio_info info[PPE_UIO_MAX_PORTS];
 	atomic_t active_port_count;
 	bool common_init_done;
 	struct device_node *device_node;

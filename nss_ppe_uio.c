@@ -122,7 +122,7 @@ static int __init uio_init(struct ppe_dev *pd,  struct ppe_private *dp_priv)
 	struct ppe_uio_info *ppe_uio_info;
 	char name[19];
 
-	ppe_uio_info = &pd->info;
+	ppe_uio_info = &pd->info[dp_priv->macid-1];
 	atomic_set(&ppe_uio_info->ref, 0);
 	ppe_uio_info->uio_info.version = ppe_uio_version;
 	ppe_uio_info->uio_info.name = ppe_uio_info->name;
@@ -571,8 +571,8 @@ int32_t ppe_uio_probe(struct platform_device *pdev)
 		goto abort;
 	}
 
-	snprintf(ppe_dev->info.name, sizeof(ppe_dev->info.name) - 1,
-		 "%s", uio_device_name);
+	snprintf(ppe_dev->info[dp_priv->macid-1].name, sizeof(ppe_dev->info[dp_priv->macid-1].name) - 1,
+		 "%s%d", uio_device_name, dp_priv->macid-1);
 
 	/* Register UIO */
 	ret = uio_init(ppe_dev, dp_priv);
@@ -588,7 +588,7 @@ int32_t ppe_uio_probe(struct platform_device *pdev)
 
 	netif_carrier_off(netdev);
 	dev_info(ppe_dev->dev, "UIO device full name %s initialized\n",
-			ppe_dev->info.name);
+			ppe_dev->info[dp_priv->macid-1].name);
 
 	return 0;
 
@@ -609,7 +609,7 @@ int ppe_uio_remove(struct platform_device *pdev)
 		if (!dp_priv)
 			continue;
 
-		uio_unregister_device(&ppe_dev->info.uio_info);
+		uio_unregister_device(&ppe_dev->info[dp_priv->macid-1].uio_info);
 		free_netdev(dp_priv->netdev);
 		ppe_dev->ppe_prv[i] = NULL;
 	}
