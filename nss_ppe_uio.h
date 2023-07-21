@@ -144,33 +144,75 @@
 /*
  * Tx descriptor
  */
-struct ppe_uio_txdesc_desc {
-	uint32_t buffer_addr;	/* buffer address */
-	uint32_t word1;		/* more bit, TSO, preheader, pool, offset and length */
+
+struct ppe_uio_pri_txdesc {
+	uint32_t word0;         /* Low 32-bit of buffer address */
+	uint32_t word1;         /* Buffer recycling, PTP tag flag, PRI valid flag */
+	uint32_t word2;         /* Low 32-bit of opaque value */
+	uint32_t word3;         /* High 32-bit of opaque value */
+	uint32_t word4;         /* Source/Destination port info */
+	uint32_t word5;         /* VLAN offload, csum_mode, ip_csum_en, tso_en, data length */
+	uint32_t word6;         /* MSS/hash_value/PTP tag, data offset */
+	uint32_t word7;         /* L4/L3 offset, PROT type, L2 type, CVLAN/SVLAN tag, service code */
+};
+
+struct ppe_uio_sec_txdesc {
+	uint32_t word0;         /* Reserved */
+	uint32_t word1;         /* Custom csum offset, payload offset, TTL/NAT action */
+	uint32_t word2;         /* NAPT translated port, DSCP value, TTL value */
+	uint32_t word3;         /* Flow index value and valid flag */
+	uint32_t word4;         /* Reserved */
+	uint32_t word5;         /* Reserved */
+	uint32_t word6;         /* CVLAN/SVLAN command */
+	uint32_t word7;         /* CVLAN/SVLAN tag value */
 };
 
 /*
  * TxCmpl descriptor
  */
 struct ppe_uio_txcmpl_desc {
-	uint32_t buffer_addr;	/* buffer address/opaque */
-	uint32_t status;	/* status */
+	uint32_t word0;         /* Low 32-bit opaque value */
+	uint32_t word1;         /* High 32-bit opaque value */
+	uint32_t word2;         /* More fragment, transmit ring id, pool id */
+	uint32_t word3;         /* Error indications */
 };
 
 /*
  * Rx descriptor
  */
 struct ppe_uio_rxdesc_desc {
-	uint32_t buffer_addr;	/* buffer address */
-	uint32_t status;	/* status */
+	uint32_t word0;         /* Contains buffer address */
+	uint32_t word1;         /* Contains more bit, priority bit, service code */
+	uint32_t word2;         /* Contains opaque */
+	uint32_t word3;         /* Contains opaque high bits */
+	uint32_t word4;         /* Contains destination and source information */
+	uint32_t word5;         /* Contains WiFi QoS, data length */
+	uint32_t word6;         /* Contains hash value, check sum status */
+	uint32_t word7;         /* Contains DSCP, packet offsets */
+};
+
+/*
+ * Rx secondary descriptor
+ */
+struct ppe_uio_rxdesc_sec_desc {
+	uint32_t word0;         /* Contains timestamp */
+	uint32_t word1;         /* Contains secondary checksum status */
+	uint32_t word2;         /* Contains QoS tag */
+	uint32_t word3;         /* Contains flow index details */
+	uint32_t word4;         /* Contains secondary packet offsets */
+	uint32_t word5;         /* Contains multicast bit, checksum */
+	uint32_t word6;         /* Contains SVLAN, CVLAN */
+	uint32_t word7;         /* Contains secondary SVLAN, CVLAN */
 };
 
 /*
  * RxFill descriptor
  */
 struct ppe_uio_rxfill_desc {
-	uint32_t buffer_addr;	/* Buffer address */
-	uint32_t word1;		/* opaque_ind and buffer size */
+	uint32_t word0;         /* Contains buffer address */
+	uint32_t word1;         /* Contains buffer size */
+	uint32_t word2;         /* Contains opaque */
+	uint32_t word3;         /* Contains opaque high bits */
 };
 
 /*

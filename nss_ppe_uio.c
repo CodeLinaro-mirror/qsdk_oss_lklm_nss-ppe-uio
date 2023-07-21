@@ -178,21 +178,25 @@ static int ppe_uio_dma_alloc(struct ppe_dev *pd)
 
 	struct platform_device *pdev = pd->pdev;
 
-	for (i = 0; i < pd->num_txdesc_rings; i++) {
-		ring_dma_size += sizeof(struct ppe_uio_txdesc_desc) * PPE_UIO_TX_RING_SIZE;
+	for (i = 0; i < MAX_TX_DESC_RINGS_PER_PORT; i++) {
+		ring_dma_size += sizeof(struct ppe_uio_pri_txdesc) * PPE_UIO_TX_RING_SIZE;
 	}
 
-	for (i = 0; i < pd->num_txcmpl_rings; i++) {
+	for (i = 0; i < MAX_TX_CMPL_RINGS_PER_PORT; i++) {
 		ring_dma_size += sizeof(struct ppe_uio_txcmpl_desc) * PPE_UIO_TX_RING_SIZE;
 	}
 
-	for (i = 0; i < pd->num_rxfill_rings; i++) {
+	for (i = 0; i < MAX_RX_FILL_RINGS; i++) {
 		ring_dma_size += sizeof(struct ppe_uio_rxfill_desc) * PPE_UIO_RX_RING_SIZE;
 
 	}
 
-	for (i = 0; i < pd->num_rxdesc_rings; i++) {
+	for (i = 0; i < MAX_RX_DESC_RINGS_PER_PORT; i++) {
 		ring_dma_size += sizeof(struct ppe_uio_rxdesc_desc) * PPE_UIO_RX_RING_SIZE;
+	}
+
+	for (i = 0; i < MAX_RX_DESC_RINGS_PER_PORT; i++) {
+		ring_dma_size += sizeof(struct ppe_uio_rxdesc_sec_desc) * PPE_UIO_RX_RING_SIZE;
 	}
 
 	/* Allocate memory for buffer descriptors. */
