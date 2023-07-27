@@ -182,6 +182,10 @@ static int ppe_uio_dma_alloc(struct ppe_dev *pd)
 		ring_dma_size += sizeof(struct ppe_uio_pri_txdesc) * PPE_UIO_TX_RING_SIZE;
 	}
 
+	for (i = 0; i < MAX_TX_DESC_RINGS_PER_PORT; i++) {
+		ring_dma_size += sizeof(struct ppe_uio_sec_txdesc) * PPE_UIO_TX_RING_SIZE;
+	}
+
 	for (i = 0; i < MAX_TX_CMPL_RINGS_PER_PORT; i++) {
 		ring_dma_size += sizeof(struct ppe_uio_txcmpl_desc) * PPE_UIO_TX_RING_SIZE;
 	}
