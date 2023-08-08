@@ -41,9 +41,9 @@ struct ppe_dev *ppe_dev;
 static const char ppe_uio_version[] = "PPE UIO driver v1.0";
 static const char uio_device_name[] = "ppe-uio";
 
-dma_addr_t ring_base_dma;
-int ring_dma_size;
-void *desc;
+dma_addr_t rxfill_ring_base_dma;
+int rxfill_ring_dma_size;
+void *rxfill_desc;
 
 /* ipq40xx_mdio_data */
 struct ipq40xx_mdio_data {
@@ -146,9 +146,14 @@ static int __init uio_init(struct ppe_dev *pd,  struct ppe_private *dp_priv)
 	ppe_uio_info->uio_info.mem[0].memtype = UIO_MEM_PHYS;
 
         ppe_uio_info->uio_info.mem[1].name = "PPE_RING_SPACE";
-        ppe_uio_info->uio_info.mem[1].addr = ring_base_dma;
-        ppe_uio_info->uio_info.mem[1].size = ring_dma_size;
+        ppe_uio_info->uio_info.mem[1].addr = dp_priv->ring_base_dma;
+        ppe_uio_info->uio_info.mem[1].size = dp_priv->ring_dma_size;
         ppe_uio_info->uio_info.mem[1].memtype = UIO_MEM_PHYS;
+
+	ppe_uio_info->uio_info.mem[2].name = "PPE_RXFILL_RING_SPACE";
+        ppe_uio_info->uio_info.mem[2].addr = rxfill_ring_base_dma;
+        ppe_uio_info->uio_info.mem[2].size = rxfill_ring_dma_size;
+        ppe_uio_info->uio_info.mem[2].memtype = UIO_MEM_PHYS;
 
 	ppe_uio_info->uio_info.open = ppe_uio_open;
 	ppe_uio_info->uio_info.release = ppe_uio_release;
@@ -167,63 +172,98 @@ static int __init uio_init(struct ppe_dev *pd,  struct ppe_private *dp_priv)
 }
 
 /*
+ * ppe_uio_dma_alloc_rxfill()
+ *      Allocate resources for RX FILL rings
+ */
+static int ppe_uio_dma_alloc_rxfill(struct ppe_dev *pd)
+{
+	uint32_t i;
+        int ret;
+
+        struct platform_device *pdev = pd->pdev;
+
+	for (i = 0; i < MAX_RX_FILL_RINGS; i++) {
+                rxfill_ring_dma_size += sizeof(struct ppe_uio_rxfill_desc) * PPE_UIO_RX_RING_SIZE;
+
+        }
+
+	/* Allocate memory for buffer descriptors. */
+        rxfill_desc = dma_alloc_coherent(&pdev->dev, rxfill_ring_dma_size, &rxfill_ring_base_dma,
+                        GFP_KERNEL | __GFP_ZERO);
+        if (!rxfill_desc) {
+                ppe_uio_err("PPE UIO dma alloc failed for rxfill rings \n");
+                return -ENOMEM;
+        }
+
+        ppe_uio_info("PPE UIO rxfill rings alloc completed succesfully\n");
+        return 0;	
+}
+
+/*
  * ppe_uio_dma_alloc()
  *	Allocate resources for TX/RX rings
  */
-static int ppe_uio_dma_alloc(struct ppe_dev *pd)
+static int ppe_uio_dma_alloc(struct ppe_dev *pd, struct ppe_private *dp_priv)
 {
 	uint32_t i;
 	int ret;
-	int index;
 
 	struct platform_device *pdev = pd->pdev;
 
 	for (i = 0; i < MAX_TX_DESC_RINGS_PER_PORT; i++) {
-		ring_dma_size += sizeof(struct ppe_uio_pri_txdesc) * PPE_UIO_TX_RING_SIZE;
+		dp_priv->ring_dma_size += sizeof(struct ppe_uio_pri_txdesc) * PPE_UIO_TX_RING_SIZE;
 	}
 
 	for (i = 0; i < MAX_TX_DESC_RINGS_PER_PORT; i++) {
-		ring_dma_size += sizeof(struct ppe_uio_sec_txdesc) * PPE_UIO_TX_RING_SIZE;
+		dp_priv->ring_dma_size += sizeof(struct ppe_uio_sec_txdesc) * PPE_UIO_TX_RING_SIZE;
 	}
 
 	for (i = 0; i < MAX_TX_CMPL_RINGS_PER_PORT; i++) {
-		ring_dma_size += sizeof(struct ppe_uio_txcmpl_desc) * PPE_UIO_TX_RING_SIZE;
-	}
-
-	for (i = 0; i < MAX_RX_FILL_RINGS; i++) {
-		ring_dma_size += sizeof(struct ppe_uio_rxfill_desc) * PPE_UIO_RX_RING_SIZE;
-
+		dp_priv->ring_dma_size += sizeof(struct ppe_uio_txcmpl_desc) * PPE_UIO_TX_RING_SIZE;
 	}
 
 	for (i = 0; i < MAX_RX_DESC_RINGS_PER_PORT; i++) {
-		ring_dma_size += sizeof(struct ppe_uio_rxdesc_desc) * PPE_UIO_RX_RING_SIZE;
+		dp_priv->ring_dma_size += sizeof(struct ppe_uio_rxdesc_desc) * PPE_UIO_RX_RING_SIZE;
 	}
 
 	for (i = 0; i < MAX_RX_DESC_RINGS_PER_PORT; i++) {
-		ring_dma_size += sizeof(struct ppe_uio_rxdesc_sec_desc) * PPE_UIO_RX_RING_SIZE;
+		dp_priv->ring_dma_size += sizeof(struct ppe_uio_rxdesc_sec_desc) * PPE_UIO_RX_RING_SIZE;
 	}
 
 	/* Allocate memory for buffer descriptors. */
-	desc = dma_alloc_coherent(&pdev->dev, ring_dma_size, &ring_base_dma,
+	dp_priv->desc = dma_alloc_coherent(&pdev->dev, dp_priv->ring_dma_size, &dp_priv->ring_base_dma,
 			GFP_KERNEL | __GFP_ZERO);
-	if (!desc) {
+	if (!dp_priv->desc) {
 		ppe_uio_err("PPE UIO dma alloc failed \n");
 		return -ENOMEM;
 	}
 
-	ppe_uio_info("PPE UIO rxdesc rings alloc completed succesfully\n");
+	ppe_uio_info("PPE UIO rings alloc completed succesfully\n");
 	return 0;
 }
 
 /*
- * ppe_uio_rings_cleanup()
- *      Allocate/setup resources for TX/RX rings
+ * ppe_uio_rxfill_rings_cleanup()
+ *      Cleanup resources for RX FILL rings
  */
-static int ppe_uio_rings_cleanup(struct ppe_dev *pd)
+static int ppe_uio_rxfill_rings_cleanup(struct ppe_dev *pd)
 {
-	dma_free_coherent(&pd->pdev->dev, ring_dma_size, desc, ring_base_dma);
-        desc = NULL;
-        ring_base_dma = (dma_addr_t)0;
+        dma_free_coherent(&pd->pdev->dev, rxfill_ring_dma_size, rxfill_desc, rxfill_ring_base_dma);
+        rxfill_desc = NULL;
+        rxfill_ring_base_dma = (dma_addr_t)0;
+
+        return 0;
+}
+
+/*
+ * ppe_uio_rings_cleanup()
+ *      Cleanup resources for TX/RX rings
+ */
+static int ppe_uio_rings_cleanup(struct ppe_dev *pd, struct ppe_private *dp_priv)
+{
+	dma_free_coherent(&pd->pdev->dev, dp_priv->ring_dma_size, dp_priv->desc, dp_priv->ring_base_dma);
+        dp_priv->desc = NULL;
+        dp_priv->ring_base_dma = (dma_addr_t)0;
 
         return 0;
 }
@@ -466,11 +506,11 @@ int ppe_uio_hw_init(struct ppe_dev *pd)
 		return ret;
 	}
 
-	ret = ppe_uio_dma_alloc(pd);
-        if (ret) {
-                ppe_uio_err("Error in initializaing the rings. ret: %d\n", ret);
-                return ret;
-        }
+	ret = ppe_uio_dma_alloc_rxfill(pd);
+	if (ret) {
+		ppe_uio_err("Error in initializaing the rxfill rings. ret: %d\n", ret);
+		return ret;
+	}
 
 	pd->ppe_uio_initialized = true;
 
@@ -582,6 +622,12 @@ int32_t ppe_uio_probe(struct platform_device *pdev)
 	snprintf(ppe_dev->info[dp_priv->macid-1].name, sizeof(ppe_dev->info[dp_priv->macid-1].name) - 1,
 		 "%s%d", uio_device_name, dp_priv->macid-1);
 
+	ret = ppe_uio_dma_alloc(ppe_dev, dp_priv);
+        if (ret) {
+                ppe_uio_err("Error in initializaing the rings. ret: %d\n", ret);
+                goto abort;
+        }
+
 	/* Register UIO */
 	ret = uio_init(ppe_dev, dp_priv);
 	if (ret) {
@@ -616,6 +662,11 @@ int ppe_uio_remove(struct platform_device *pdev)
 		dp_priv = ppe_dev->ppe_prv[i];
 		if (!dp_priv)
 			continue;
+
+		/*
+		 * cleanup rings and free
+		 */
+		ppe_uio_rings_cleanup(ppe_dev, dp_priv);
 
 		uio_unregister_device(&ppe_dev->info[dp_priv->macid-1].uio_info);
 		free_netdev(dp_priv->netdev);
@@ -950,11 +1001,6 @@ static void ppe_uio_cleanup(void)
 		return;
         }
 
-	/*
-         * cleanup rings and free
-         */
-	ppe_uio_rings_cleanup(ppe_dev);
-
         iounmap(ppe_dev->reg_base);
         release_mem_region((ppe_dev->reg_resource)->start,
                         resource_size(ppe_dev->reg_resource));
@@ -1039,6 +1085,11 @@ void __exit nss_ppe_uio_exit(void)
 
 	if (ppe_dev)
 		kfree(ppe_dev);
+
+	/*
+	 * cleanup rings and free
+	 */
+	ppe_uio_rxfill_rings_cleanup(ppe_dev);
 
 	platform_driver_unregister(&ppe_uio_drv);
 }

@@ -241,6 +241,9 @@ struct ppe_private {
 	uint32_t phy_mdio_addr;         /* Mdio address */
 	bool link_poll;                 /* Link polling enable? */
 	struct net_device *netdev;
+	dma_addr_t ring_base_dma;
+	int ring_dma_size;
+	void *desc;
 };
 
 struct ppe_uio_info {
