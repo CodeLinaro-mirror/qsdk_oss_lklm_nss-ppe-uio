@@ -84,6 +84,34 @@ static int ppe_uio_mmap(struct uio_info *info, struct vm_area_struct *vma)
 	return ret;
 }
 
+typedef struct{
+	unsigned char port_id;
+	unsigned char port_link;
+	unsigned char speed;
+	unsigned char duplex;
+ }ssdk_port_status;
+
+int ssdk_port_link_notify_register(struct notifier_block *nb);
+int ssdk_port_link_notify_unregister(struct notifier_block *nb);
+
+static int ppe_uio_link_event(struct notifier_block *unused, unsigned long event,
+		void *ptr)
+{
+	ssdk_port_status *link_status_p = ptr;
+	unsigned char port_id = link_status_p->port_id-1;
+	struct ppe_uio_info *ppe_uio_info = &ppe_dev->info[port_id];
+	struct uio_info *uio_info = &ppe_uio_info->uio_info;
+
+	pr_info("%s port%d link %s to notify %s\n", __func__, port_id,
+						link_status_p->port_link ? "UP" : "DOWN", 
+						uio_info->name);
+	uio_event_notify(uio_info);
+
+	return NOTIFY_DONE;
+}
+
+static struct notifier_block ppe_uio_link_notifier = { .notifier_call = ppe_uio_link_event };
+
 static int ppe_uio_misc_irq_control(struct uio_info *info, s32 irq_on)
 {
 	uint32_t data =
@@ -1065,6 +1093,12 @@ int __init nss_ppe_uio_init(void)
 	if (ret)
 		pr_info("NSS PPE UIO platform drv register failed\n");
 
+	pr_info("%s:ssdk_port_link_notify_register\n", __func__);
+	ret = ssdk_port_link_notify_register(&ppe_uio_link_notifier);
+	if (ret < 0) {
+		pr_err("Failed to register ssdk_port_link notifier\n" );
+	}
+
 	ppe_dev->common_init_done = true;
 	pr_info("**********************************************************\n");
 	pr_info("* NSS PPE UIO Data Plane driver\n");
@@ -1080,6 +1114,7 @@ void __exit nss_ppe_uio_exit(void)
 {
 	if (ppe_dev->common_init_done) {
                 ppe_uio_hal_cleanup();
+		ssdk_port_link_notify_unregister(&ppe_uio_link_notifier);
 		ppe_dev->common_init_done = false;
 	}
 
